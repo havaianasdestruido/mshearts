@@ -13,6 +13,17 @@ jobs:
       - name: Run include-resolution check (issue #9)
         run: python3 tools/check_includes.py
 
+  algorithms:
+    name: Verify computer-player card algorithms match the originals
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Equivalence + micro-benchmark harness
+        run: |
+          g++ -O2 -std=c++17 -Wall -Wextra \
+              -o passcards_selftest tools/passcards_selftest.cpp
+          ./passcards_selftest
+
   # A full compile requires Windows + MSVC + MFC + the Windows SDK, which are
   # not available on hosted runners (MFC is not part of the free SDK
   # download).  The original build used the NT 5.1 tree's .vcxproj/.rc; once

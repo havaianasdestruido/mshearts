@@ -45,6 +45,29 @@ int computer :: _VectorPriority[13] =
 	};
 
 //
+//  _VectorPriority[] is ordered by descending card value, so the bit at
+//  index m corresponds to the value below.  _VectorPriority[m] is exactly
+//  (1 << _PriorityValue[m]).  Must be kept in sync with _VectorPriority[].
+//
+
+static const int _PriorityValue[13] =
+	{
+	    ACE,
+	    KING,
+	    QUEEN,
+	    10,
+	    9,
+	    8,
+	    7,
+	    6,
+	    5,
+	    4,
+	    3,
+	    2,
+	    1
+	};
+
+//
 //  This array is used to prioritize the card suits.
 //
 
@@ -218,8 +241,6 @@ void computer :: ComputeVectors( void )
 ****************************************************************************/
 void computer :: PassCardsInVector( int nVector, int nSuit, int * pcPassed )
 {
-    int tmpVector;
-    
     //
     //  Don't even try if the vector is already empty or we've already
     //  passed three cards.
@@ -229,54 +250,63 @@ void computer :: PassCardsInVector( int nVector, int nSuit, int * pcPassed )
 	return;
 
     //
-    //  Scan the cards in our hand.  Pass all of those whose suit
-    //  matches nSuit & are in nVector.  Prioritize the search
-    //  via the _VectorPriority array.
+    //  Index the hand once: for the suit we are passing from, remember the
+    //  lowest slot holding each card value.  The original scan walked all 13
+    //  slots for every priority bit that was set in nVector, i.e. up to 13 x 13
+    //  probes per call; the indexed form does a single 13-slot pass plus one
+    //  lookup per bit.  Picking the lowest slot preserves the original
+    //  behaviour for (impossible, but possible-in-principle) duplicate ids.
+    //
+
+    int slotOfValue[13];
+    int haveValueMask = 0;
+
+    for( int i = 0 ; i < 13 ; i++ )
+    {
+	if( cd[i].Suit() != nSuit )
+	    continue;
+
+	int nValue = CardToValue( cd[i].ID() );
+	int nBit   = 1 << nValue;
+
+	if( ( haveValueMask & nBit ) == 0 )
+	{
+	    haveValueMask |= nBit;
+	    slotOfValue[nValue] = i;
+	}
+    }
+
+    //
+    //  Pass all of the cards in nVector, prioritizing the search via the
+    //  _VectorPriority array.
     //
 
     for( int m = 0 ; ( m < 13 ) && ( *pcPassed < 3 ) ; m++ )
     {
-	tmpVector = nVector & _VectorPriority[m];
-
-	if( tmpVector == 0 )
+	if( ( nVector & _VectorPriority[m] ) == 0 )
 	    continue;
 
-	for( int i = 0 ; i < 13 ; i++ )
-	{
-	    if( cd[i].Suit() != nSuit )
-		continue;
-	    
-	    if( ( tmpVector & CardToVector( cd[i].ID() ) ) == 0 )
-		continue;
-	
-	    //
-	    //  We found a card.  Mark it as selected.
-	    //
-	    
-	    cd[i].Select( TRUE );
+	int nValue = _PriorityValue[m];
 
-	    //
-	    //  Remove the card from our local vector.  Also
-	    //  remove it from the card database and update the
-	    //  number of passed cards.
-	    //
-	    
-	    nVector &= ~CardToVector( cd[i].ID() );
-	    RemoveCard( cd[i].ID() );
-	    (*pcPassed)++;
+	if( ( haveValueMask & ( 1 << nValue ) ) == 0 )
+	    continue;                   // this card isn't in our hand
 
-	    //
-	    //  Since there's always *exactly* one bit set in
-	    //  tmpVector, and we've found the card for that
-	    //  bit, we can exit this inner loop.
-	    //
+	int s = slotOfValue[nValue];
 
-	    break;
-	}
-    
 	//
-	//  If the vector has become empty, we can terminate the
-	//  outer loop.
+	//  We found a card.  Mark it as selected, remove it from our local
+	//  vector and from the card database, and update the number of passed
+	//  cards.
+	//
+
+	cd[s].Select( TRUE );
+
+	nVector &= ~_VectorPriority[m];
+	RemoveCard( cd[s].ID() );
+	(*pcPassed)++;
+
+	//
+	//  If the vector has become empty, we can terminate the loop.
 	//
 
 	if( nVector == 0 )
